@@ -40,6 +40,42 @@ func (s *KeeperTestSuite) TestMsgParams() {
 		s.Require().Error(err)
 	})
 
+	s.Run("rejects enabled params that would make EndBlock panic", func() {
+		before, err := s.feeMarketKeeper.GetParams(s.ctx)
+		s.Require().NoError(err)
+
+		for name, change := range map[string]func(*types.Params){
+			"zero window":                func(p *types.Params) { p.Window = 0 },
+			"zero max block utilization": func(p *types.Params) { p.MaxBlockUtilization = 0 },
+		} {
+			s.Run(name, func() {
+				params := types.DefaultParams()
+				change(&params)
+				req := &types.MsgParams{
+					Authority: s.authorityAccount.String(),
+					Params:    params,
+				}
+				_, err := s.msgServer.Params(s.ctx, req)
+				s.Require().Error(err)
+
+				after, err := s.feeMarketKeeper.GetParams(s.ctx)
+				s.Require().NoError(err)
+				s.Require().Equal(before, after)
+				s.Require().NotPanics(func() { s.Require().NoError(s.feeMarketKeeper.EndBlock(s.ctx)) })
+
+				// this is harmless if the fee market is disabled
+				req.Params.Enabled = false
+				_, err = s.msgServer.Params(s.ctx, req)
+				s.Require().NoError(err)
+				s.Require().NoError(s.feeMarketKeeper.EndBlock(s.ctx))
+
+				req.Params = before
+				_, err = s.msgServer.Params(s.ctx, req)
+				s.Require().NoError(err)
+			})
+		}
+	})
+
 	s.Run("sets enabledHeight when transitioning from disabled -> enabled", func() {
 		s.ctx = s.ctx.WithBlockHeight(s.ctx.BlockHeight())
 		enabledParams := types.DefaultParams()
