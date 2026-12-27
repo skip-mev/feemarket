@@ -30,6 +30,16 @@ func (ms MsgServer) Params(goCtx context.Context, msg *types.MsgParams) (*types.
 		return nil, fmt.Errorf("invalid authority to execute message")
 	}
 
+	// with either of these, EndBlock divides by zero and panics, which halts the chain
+	if msg.Params.Enabled {
+		if msg.Params.Window == 0 {
+			return nil, fmt.Errorf("window cannot be zero if the fee market is enabled")
+		}
+		if msg.Params.MaxBlockUtilization == 0 {
+			return nil, fmt.Errorf("max block utilization cannot be zero if the fee market is enabled")
+		}
+	}
+
 	gotParams, err := ms.k.GetParams(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("error getting params: %w", err)
